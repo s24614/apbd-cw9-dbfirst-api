@@ -1,0 +1,216 @@
+### UniversityTasksDbFirstApi — scenariusze testowe
+### Wymaga uruchomionej bazy (Docker, port 14333) i aplikacji:
+###   dotnet run  (w folderze UniversityTasksDbFirstApi)
+### Swagger: http://localhost:5199/swagger
+
+@host = http://localhost:5099
+
+### =========================================================
+### 1) GET /api/courses — wszystkie kursy z liczbą zadań
+### Oczekiwany status: 200 OK (5 kursów, LEGACY ma IsActive=false)
+### =========================================================
+GET {{host}}/api/courses
+
+### =========================================================
+### 1a) GET /api/courses?activeOnly=true — tylko aktywne kursy
+### Oczekiwany status: 200 OK (4 kursy, bez LEGACY)
+### =========================================================
+GET {{host}}/api/courses?activeOnly=true
+
+### =========================================================
+### 2) GET /api/courses/1/assignments — zadania kursu 1
+### Oczekiwany status: 200 OK (4 zadania, w tym nieopublikowane "Final API Project")
+### =========================================================
+GET {{host}}/api/courses/1/assignments
+
+### =========================================================
+### 2a) GET /api/courses/1/assignments?publishedOnly=true
+### Oczekiwany status: 200 OK (3 opublikowane zadania)
+### =========================================================
+GET {{host}}/api/courses/1/assignments?publishedOnly=true
+
+### =========================================================
+### 2b) GET /api/courses/99/assignments — kurs nie istnieje
+### Oczekiwany status: 404 Not Found
+### =========================================================
+GET {{host}}/api/courses/99/assignments
+
+### =========================================================
+### 3) GET /api/students/1/dashboard — dashboard Anny Kowalskiej
+### Oczekiwany status: 200 OK (zapisy: APBD, PGO; rozwiązania: 2)
+### =========================================================
+GET {{host}}/api/students/1/dashboard
+
+### =========================================================
+### 3a) GET /api/students/99/dashboard — student nie istnieje
+### Oczekiwany status: 404 Not Found
+### =========================================================
+GET {{host}}/api/students/99/dashboard
+
+### =========================================================
+### 4) POST /api/submissions — poprawne utworzenie rozwiązania
+###    Student 5 (aktywny, zapisany na kurs 1), zadanie 3 (opublikowane, kurs 1).
+###    Termin zadania 3 jest w przeszłości -> status "Late".
+### Oczekiwany status: 201 Created
+### UWAGA: ponowne wysłanie tego samego żądania -> 409 Conflict (duplikat).
+### =========================================================
+POST {{host}}/api/submissions
+Content-Type: application/json
+
+{
+  "assignmentId": 3,
+  "studentId": 5,
+  "repositoryUrl": "https://github.com/student/performance-review"
+}
+
+### =========================================================
+### 5) POST /api/submissions — duplikat (ten sam student, to samo zadanie)
+### Oczekiwany status: 409 Conflict
+### =========================================================
+POST {{host}}/api/submissions
+Content-Type: application/json
+
+{
+  "assignmentId": 3,
+  "studentId": 5,
+  "repositoryUrl": "https://github.com/student/performance-review-v2"
+}
+
+### =========================================================
+### 6) POST /api/submissions — student NIE jest zapisany na kurs zadania
+###    Zadanie 4 należy do kursu 2 (PGO); student 5 nie ma zapisu na PGO.
+### Oczekiwany status: 400 Bad Request
+### =========================================================
+POST {{host}}/api/submissions
+Content-Type: application/json
+
+{
+  "assignmentId": 4,
+  "studentId": 5,
+  "repositoryUrl": "https://github.com/student/assignment-4"
+}
+
+### =========================================================
+### 7) POST /api/submissions — student NIEAKTYWNY (id 8, IsActive=0)
+### Oczekiwany status: 400 Bad Request
+### =========================================================
+POST {{host}}/api/submissions
+Content-Type: application/json
+
+{
+  "assignmentId": 1,
+  "studentId": 8,
+  "repositoryUrl": "https://github.com/student/db-first"
+}
+
+### =========================================================
+### 7a) POST /api/submissions — student nie istnieje
+### Oczekiwany status: 404 Not Found
+### =========================================================
+POST {{host}}/api/submissions
+Content-Type: application/json
+
+{
+  "assignmentId": 1,
+  "studentId": 999,
+  "repositoryUrl": "https://github.com/student/db-first"
+}
+
+### =========================================================
+### 7b) POST /api/submissions — zadanie nie istnieje
+### Oczekiwany status: 404 Not Found
+### =========================================================
+POST {{host}}/api/submissions
+Content-Type: application/json
+
+{
+  "assignmentId": 999,
+  "studentId": 1,
+  "repositoryUrl": "https://github.com/student/db-first"
+}
+
+### =========================================================
+### 7c) POST /api/submissions — zadanie NIEOPUBLIKOWANE (id 7)
+### Oczekiwany status: 400 Bad Request
+### =========================================================
+POST {{host}}/api/submissions
+Content-Type: application/json
+
+{
+  "assignmentId": 7,
+  "studentId": 1,
+  "repositoryUrl": "https://github.com/student/final-project"
+}
+
+### =========================================================
+### 7d) POST /api/submissions — niepoprawny URL (brak https://)
+###    Student 7 jest zapisany na kurs 2 (PGO), zadanie 4 istnieje i jest opublikowane,
+###    więc test dociera do reguły dotyczącej adresu repozytorium.
+### Oczekiwany status: 400 Bad Request
+### =========================================================
+POST {{host}}/api/submissions
+Content-Type: application/json
+
+{
+  "assignmentId": 4,
+  "studentId": 7,
+  "repositoryUrl": "http://github.com/student/assignment-4"
+}
+
+### =========================================================
+### 8) PUT /api/submissions/14/grade — ocena rozwiązania z pkt 4)
+###    (id 14 — pierwsze rozwiązanie utworzone po danych startowych;
+###     jeśli utworzono więcej, użyj id z odpowiedzi 201)
+###    Punkty w zakresie 0..25 (MaxPoints zadania 3).
+### Oczekiwany status: 200 OK, status rozwiązania -> "Graded"
+### =========================================================
+PUT {{host}}/api/submissions/14/grade
+Content-Type: application/json
+
+{
+  "score": 22,
+  "feedback": "Poprawne użycie projekcji i AsNoTracking. Warto dopracować komunikaty błędów."
+}
+
+### =========================================================
+### 8a) PUT /api/submissions/14/grade — zbyt wiele punktów (26 > 25 = MaxPoints)
+### Oczekiwany status: 400 Bad Request
+### =========================================================
+PUT {{host}}/api/submissions/14/grade
+Content-Type: application/json
+
+{
+  "score": 26,
+  "feedback": "Za dużo punktów"
+}
+
+### =========================================================
+### 8b) PUT /api/submissions/999/grade — rozwiązanie nie istnieje
+### Oczekiwany status: 404 Not Found
+### =========================================================
+PUT {{host}}/api/submissions/999/grade
+Content-Type: application/json
+
+{
+  "score": 5,
+  "feedback": "brak"
+}
+
+### =========================================================
+### 9) DELETE /api/submissions/14 — rozwiązanie już OCENIONE
+### Oczekiwany status: 400 Bad Request
+### =========================================================
+DELETE {{host}}/api/submissions/14
+
+### =========================================================
+### 10) DELETE /api/submissions/13 — rozwiązanie NIEOCENIONE (student 6, Star Schema)
+### Oczekiwany status: 204 No Content
+### UWAGA: po usunięciu id 13 nie będzie już dostępne.
+### =========================================================
+DELETE {{host}}/api/submissions/13
+
+### =========================================================
+### 10a) DELETE /api/submissions/999 — rozwiązanie nie istnieje
+### Oczekiwany status: 404 Not Found
+### =========================================================
+DELETE {{host}}/api/submissions/999
